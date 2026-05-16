@@ -1,0 +1,62 @@
+{
+  "version": "1.0.0",
+  "endpoints": [
+    {
+      "path": "/api/enrich-profile",
+      "method": "POST",
+      "description": "Enrich user profile from manual form input using AI.",
+      "request": {
+        "manualFormInput": {
+          "name": "string",
+          "role": "string",
+          "skills": "string[]",
+          "company": "string",
+          "education": "string",
+          "bio": "string?"
+        }
+      },
+      "response": {
+        "id": "string",
+        "type": "string",
+        "profile_data": {
+          "name": "string",
+          "roles": "string[]",
+          "skills": "string[]",
+          "company_history": "object[]",
+          "education": "object[]",
+          "summary": "string",
+          "interests": "string[]"
+        },
+        "last_updated": "string"
+      }
+    },
+    {
+      "path": "/api/recommend",
+      "method": "POST",
+      "description": "Get ranked recommendations for an entity.",
+      "request": {
+        "entity_id": "string",
+        "type": "mentor | event | sponsor"
+      },
+      "response": {
+        "results": [
+          {
+            "id": "string",
+            "score": "number",
+            "explanation": "string",
+            "confidence": "high | medium | low"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/relationships",
+      "method": "GET",
+      "description": "Get relationship graph data.",
+      "response": {
+        "nodes": "object[]",
+        "edges": "object[]"
+      }
+    }
+  ]
+}

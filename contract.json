@@ -1,62 +1,238 @@
 {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "version": "1.0.0",
-  "endpoints": [
-    {
-      "path": "/api/enrich-profile",
-      "method": "POST",
-      "description": "Enrich user profile from manual form input using AI.",
+  "description": "Eve Ecosystem Relationship Intelligence Platform — Immutable API Contract",
+  "warning": "DO NOT MODIFY this file without full team consensus. Any change here breaks cross-team integration. Treat as source of truth for all endpoint shapes.",
+
+  "baseUrl": "/api",
+
+  "endpoints": {
+
+    "POST /api/enrich-profile": {
+      "description": "Accepts a LinkedIn profile in one of three modes and returns a normalized, AI-enriched profile entity.",
+      "inputModes": [
+        "linkedInUrl — public profile URL for server-side controlled extraction",
+        "linkedInRawText — raw pasted text or scraped HTML from the user's LinkedIn profile",
+        "manualFormInput — structured form data submitted directly by the user"
+      ],
       "request": {
-        "manualFormInput": {
-          "name": "string",
-          "role": "string",
-          "skills": "string[]",
-          "company": "string",
-          "education": "string",
-          "bio": "string?"
+        "content-type": "application/json",
+        "body": {
+          "mode": {
+            "type": "string",
+            "enum": ["linkedInUrl", "linkedInRawText", "manualFormInput"],
+            "required": true
+          },
+          "linkedInUrl": {
+            "type": "string",
+            "description": "Public LinkedIn profile URL. Used when mode is linkedInUrl.",
+            "example": "https://www.linkedin.com/in/johndoe"
+          },
+          "linkedInRawText": {
+            "type": "string",
+            "description": "Pasted or scraped LinkedIn profile text/HTML. Used when mode is linkedInRawText.",
+            "example": "John Doe | Software Engineer at Acme Corp..."
+          },
+          "manualFormInput": {
+            "type": "object",
+            "description": "Structured form data submitted by the user. Used when mode is manualFormInput.",
+            "properties": {
+              "name": { "type": "string" },
+              "role": { "type": "string" },
+              "company": { "type": "string" },
+              "skills": { "type": "array", "items": { "type": "string" } },
+              "bio": { "type": "string" },
+              "education": { "type": "string" }
+            }
+          },
+          "entityType": {
+            "type": "string",
+            "enum": ["participant", "mentor", "sponsor"],
+            "required": true,
+            "description": "The role this entity plays in the ecosystem."
+          }
         }
       },
       "response": {
-        "id": "string",
-        "type": "string",
-        "profile_data": {
-          "name": "string",
-          "roles": "string[]",
-          "skills": "string[]",
-          "company_history": "object[]",
-          "education": "object[]",
-          "summary": "string",
-          "interests": "string[]"
+        "200": {
+          "description": "Profile successfully enriched and stored.",
+          "body": {
+            "entityId": { "type": "string", "description": "Firestore document ID for this entity." },
+            "profile": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "role": { "type": "string" },
+                "company": { "type": "string" },
+                "skills": { "type": "array", "items": { "type": "string" } },
+                "bio": { "type": "string" },
+                "education": { "type": "string" },
+                "linkedInUrl": { "type": "string" }
+              }
+            },
+            "embeddingGenerated": { "type": "boolean" },
+            "entityType": { "type": "string", "enum": ["participant", "mentor", "sponsor"] }
+          }
         },
-        "last_updated": "string"
+        "400": { "description": "Invalid or missing input fields." },
+        "500": { "description": "Internal server error during AI enrichment." }
       }
     },
-    {
-      "path": "/api/recommend",
-      "method": "POST",
-      "description": "Get ranked recommendations for an entity.",
+
+    "POST /api/recommend": {
+      "description": "Given an entity ID and target type, returns ranked AI-generated matches with RRI scores, explanations, and confidence levels.",
       "request": {
-        "entity_id": "string",
-        "type": "mentor | event | sponsor"
+        "content-type": "application/json",
+        "body": {
+          "entity_id": {
+            "type": "string",
+            "required": true,
+            "description": "Firestore entity ID of the requesting entity."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["mentor", "event", "sponsor"],
+            "required": true,
+            "description": "The type of match being requested."
+          },
+          "limit": {
+            "type": "number",
+            "default": 10,
+            "description": "Maximum number of results to return."
+          }
+        }
       },
       "response": {
-        "results": [
-          {
-            "id": "string",
-            "score": "number",
-            "explanation": "string",
-            "confidence": "high | medium | low"
+        "200": {
+          "description": "Ranked recommendations with RRI scores.",
+          "body": {
+            "results": {
+              "type": "array",
+              "items": {
+                "id": { "type": "string" },
+                "score": { "type": "number", "description": "RRI score (0.0 – 1.0)" },
+                "explanation": { "type": "string", "description": "AI-generated human-readable rationale." },
+                "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
+                "scoreBreakdown": {
+                  "type": "object",
+                  "properties": {
+                    "embeddingSimilarity": { "type": "number" },
+                    "engagementScore": { "type": "number" },
+                    "profileMatch": { "type": "number" },
+                    "feedbackScore": { "type": "number" }
+                  }
+                }
+              }
+            }
           }
-        ]
+        },
+        "404": { "description": "Entity not found." },
+        "500": { "description": "Internal server error during recommendation generation." }
       }
     },
-    {
-      "path": "/api/relationships",
-      "method": "GET",
-      "description": "Get relationship graph data.",
+
+    "GET /api/relationships": {
+      "description": "Returns the full or filtered relationship graph for visualization. Used by the graph UI in the Experience Layer.",
+      "request": {
+        "query": {
+          "entity_id": {
+            "type": "string",
+            "required": false,
+            "description": "If provided, returns only relationships connected to this entity."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["participant", "mentor", "sponsor", "event"],
+            "required": false
+          }
+        }
+      },
       "response": {
-        "nodes": "object[]",
-        "edges": "object[]"
+        "200": {
+          "description": "Graph nodes and edges.",
+          "body": {
+            "nodes": {
+              "type": "array",
+              "items": {
+                "id": { "type": "string" },
+                "type": { "type": "string", "enum": ["participant", "mentor", "sponsor", "event"] },
+                "label": { "type": "string" }
+              }
+            },
+            "edges": {
+              "type": "array",
+              "items": {
+                "relationship_id": { "type": "string" },
+                "entity_a_id": { "type": "string" },
+                "entity_b_id": { "type": "string" },
+                "type": { "type": "string" },
+                "strength_score": { "type": "number", "description": "RRI score — drives edge thickness in UI." },
+                "explanation": { "type": "string" },
+                "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "POST /api/relationships/feedback": {
+      "description": "Submits post-interaction feedback to update the relationship's strength score.",
+      "request": {
+        "content-type": "application/json",
+        "body": {
+          "relationship_id": { "type": "string", "required": true },
+          "feedback_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "required": true,
+            "description": "Normalized feedback rating (0.0 – 1.0)."
+          },
+          "engagement_log": {
+            "type": "object",
+            "properties": {
+              "attended": { "type": "boolean" },
+              "rating": { "type": "number" },
+              "notes": { "type": "string" }
+            }
+          }
+        }
+      },
+      "response": {
+        "200": {
+          "description": "Relationship score updated successfully.",
+          "body": {
+            "relationship_id": { "type": "string" },
+            "updated_score": { "type": "number" }
+          }
+        }
       }
     }
-  ]
+  },
+
+  "rriFormula": {
+    "description": "Relationship Relevance Index — the core scoring formula used across all recommendation and relationship objects.",
+    "formula": "RRI = (0.4 × embedding_similarity) + (0.3 × engagement_score) + (0.2 × profile_match) + (0.1 × feedback_score)",
+    "weights": {
+      "embedding_similarity": 0.4,
+      "engagement_score": 0.3,
+      "profile_match": 0.2,
+      "feedback_score": 0.1
+    }
+  },
+
+  "sharedTypes": {
+    "EntityType": { "enum": ["participant", "mentor", "sponsor", "event"] },
+    "ConfidenceLevel": { "enum": ["high", "medium", "low"] },
+    "ProfileShape": {
+      "name": "string",
+      "role": "string",
+      "company": "string",
+      "skills": "string[]",
+      "bio": "string",
+      "education": "string",
+      "linkedInUrl": "string | null"
+    }
+  }
 }
